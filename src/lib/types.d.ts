@@ -62,7 +62,7 @@ type ActOption = Option & {
  */
 type Processor = ActOption & {
   /** Text processing function. */
-  process: (selection: string) => string;
+  process: (selection: string) => string | Promise<string>;
 };
 
 /**

@@ -89,8 +89,8 @@ export const DEFAULT_ACTIONS: Processor[] = [
     value: 'paste',
     label: m.paste(),
     icon: SelectionBackgroundIcon,
-    process: () => {
-      invoke('send_paste_keys');
+    process: async () => {
+      await invoke('send_paste_keys');
       return '';
     },
     builtIn: true,
@@ -368,7 +368,7 @@ const builtinExecutor: Executor = async (rule, entry, placement) => {
   }
 
   console.debug(`Executing builtin action: ${rule.action}`);
-  const result = builtin.process(entry.selection);
+  const result = await Promise.resolve(builtin.process(entry.selection));
   // save history record
   entry.actionType = 'builtin';
   entry.actionLabel = builtin.label;
@@ -411,7 +411,9 @@ const EXECUTORS: Executor[] = [defaultExecutor, scriptExecutor, promptExecutor, 
  */
 export async function execute(rule: Rule, selection: string, placement?: WindowPlacement): Promise<string> {
   const datetime = new Date().toISOString();
-  const clipboard = await invoke<string>('get_clipboard_text');
+  // Skip clipboard read for paste-only action to minimize latency (paste only sends Ctrl+V).
+  const clipboard =
+    rule.action === 'paste' ? '' : await invoke<string>('get_clipboard_text');
 
   // generate record
   const entry: Entry = {

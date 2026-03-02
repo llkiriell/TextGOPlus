@@ -33,7 +33,24 @@ pub fn clear_clipboard() -> Result<(), AppError> {
     run(|| Ok(CLIPBOARD.lock()?.as_ref()?.clear()?))
 }
 
-/// Backup clipboard contents, execute operation, then restore clipboard contents.
+/// Backup clipboard text only, execute operation, then restore. Lighter than full backup when only setting text.
+pub async fn with_clipboard_text_backup<F, Fut, T>(operation: F) -> Result<T, AppError>
+where
+    F: FnOnce() -> Fut,
+    Fut: std::future::Future<Output = Result<T, AppError>>,
+{
+    let backup_text = run(|| match CLIPBOARD.lock()?.as_ref()?.get_text() {
+        Ok(t) => Ok(t),
+        Err(_) => Ok(String::new()),
+    })?;
+
+    let result = operation().await?;
+
+    run(|| Ok(CLIPBOARD.lock()?.as_ref()?.set_text(backup_text)?))?;
+    Ok(result)
+}
+
+/// Backup clipboard contents (all formats), execute operation, then restore clipboard contents.
 pub async fn with_clipboard_backup<F, Fut, T>(operation: F) -> Result<T, AppError>
 where
     F: FnOnce() -> Fut,

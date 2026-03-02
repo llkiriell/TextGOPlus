@@ -1,4 +1,4 @@
-use crate::commands::clipboard::{set_clipboard_text, with_clipboard_backup};
+use crate::commands::clipboard::{set_clipboard_text, with_clipboard_text_backup};
 use crate::commands::keyboard::send_paste_keys;
 use crate::commands::shortcut::ShortcutHandlerGuard;
 use crate::error::AppError;
@@ -35,8 +35,8 @@ pub async fn enter_text(
             let _ = send_paste_keys();
         });
 
-        // delay 100 ms to ensure paste operation completes
-        tokio::time::sleep(Duration::from_millis(100)).await;
+        // Short delay so target app can process paste; 50ms is enough on most systems.
+        tokio::time::sleep(Duration::from_millis(50)).await;
 
         // if cursor position is editable, try to select entered text
         if platform::is_cursor_editable()? {
@@ -50,7 +50,7 @@ pub async fn enter_text(
                     enigo.key(Key::Shift, Direction::Press)?;
                     for _ in 0..chars {
                         #[cfg(target_os = "windows")]
-                        std::thread::sleep(Duration::from_millis(5));
+                        std::thread::sleep(Duration::from_millis(2));
 
                         enigo.key(Key::LeftArrow, Direction::Click)?;
                     }
@@ -62,10 +62,10 @@ pub async fn enter_text(
         Ok(())
     };
 
-    // keep text in clipboard if clipboard is true, otherwise backup and restore
+    // keep text in clipboard if clipboard is true, otherwise backup/restore text only (faster).
     if clipboard.unwrap_or(false) {
         do_enter_text().await
     } else {
-        with_clipboard_backup(do_enter_text).await
+        with_clipboard_text_backup(do_enter_text).await
     }
 }
