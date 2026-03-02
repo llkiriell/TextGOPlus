@@ -96,9 +96,12 @@ export class Manager {
 
       if (s.mode === 'toolbar') {
         // find all matching rules
-        const rules = await matchAll(selection, s.rules);
+        let rules = await matchAll(selection, s.rules);
         if (rules.length === 0) {
           console.warn('No matching rules found');
+          return;
+        }
+        if (rules.length === 0) {
           return;
         }
         // show toolbar window

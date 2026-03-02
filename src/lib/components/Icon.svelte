@@ -1,6 +1,7 @@
 <script lang="ts" module>
   import type { IconComponentProps } from 'phosphor-svelte';
   import * as phosphor from 'phosphor-svelte';
+  import * as tabler from '@tabler/icons-svelte-runes';
   import type { Component } from 'svelte';
 
   export type IconProps = {
@@ -8,6 +9,8 @@
     icon: Component<IconComponentProps> | string;
     /** Custom style class name. */
     class?: string;
+    /** Icon package - uses iconPackage store when undefined. */
+    pkg?: 'phosphor' | 'tabler';
   };
 
   // mapping of phosphor icons
@@ -16,6 +19,13 @@
       .filter(([name]) => name.endsWith('Icon'))
       .map(([name, icon]) => [name.replace(/Icon$/, ''), icon])
   ) as Record<string, Component<IconComponentProps>>;
+
+  // mapping of tabler icons (IconX -> X)
+  export const tablerIcons = Object.fromEntries(
+    Object.entries(tabler)
+      .filter(([name]) => name.startsWith('Icon') && name !== 'Icon')
+      .map(([name, icon]) => [name.replace(/^Icon/, ''), icon])
+  ) as Record<string, Component<{ size?: number; stroke?: number; color?: string; class?: string }>>;
 
   /**
    * Decode base64 SVG data URL to SVG HTML string.
@@ -41,11 +51,14 @@
 </script>
 
 <script lang="ts">
-  const { icon, class: _class }: IconProps = $props();
+  import { iconPackage } from '$lib/stores.svelte';
+
+  const { icon, class: _class, pkg }: IconProps = $props();
+  const effectivePkg = $derived(pkg ?? iconPackage.current);
 </script>
 
 {#if typeof icon !== 'string'}
-  <!-- render phosphor icon component -->
+  <!-- render icon component directly -->
   {@const Icon = icon}
   <Icon class={_class} />
 {:else if icon.startsWith('data:image/svg+xml;base64,')}
@@ -54,9 +67,26 @@
   <!-- eslint-disable-next-line svelte/no-at-html-tags -->
   {@html svg}
 {:else}
-  <!-- render phosphor icon name -->
-  {@const Icon = phosphorIcons[icon]}
-  {#if Icon}
-    <Icon class={_class} />
+  <!-- render icon by name from selected package -->
+  {#if effectivePkg === 'tabler'}
+    {@const Icon = tablerIcons[icon]}
+    {#if Icon}
+      <Icon class={_class} />
+    {:else}
+      {@const Fallback = phosphorIcons[icon]}
+      {#if Fallback}
+        <Fallback class={_class} />
+      {/if}
+    {/if}
+  {:else}
+    {@const Icon = phosphorIcons[icon]}
+    {#if Icon}
+      <Icon class={_class} />
+    {:else}
+      {@const Fallback = tablerIcons[icon]}
+      {#if Fallback}
+        <Fallback class={_class} />
+      {/if}
+    {/if}
   {/if}
 {/if}

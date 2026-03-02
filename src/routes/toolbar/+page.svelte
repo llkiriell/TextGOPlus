@@ -6,8 +6,10 @@
   import { m } from '$lib/paraglide/messages';
   import {
     clipboardHistory,
+    clipboardLastCopiedAt,
     clipboardPinned,
     clipboardSize,
+    pasteHideWhenNoRecent,
     prompts,
     scripts,
     searchers,
@@ -54,6 +56,18 @@
     if (toolbarColors.hoverText) parts.push(`--toolbar-hover-text: ${toolbarColors.hoverText}`);
     return parts.length ? parts.join('; ') : undefined;
   });
+
+  /** Estilos del dropdown para respetar colores del toolbar (Apariencia) */
+  const clipboardDropdownStyle = $derived.by(() => {
+    const parts: string[] = [];
+    if (toolbarColors.bg) parts.push(`background: ${toolbarColors.bg}f2`);
+    if (toolbarColors.text) parts.push(`color: ${toolbarColors.text}`);
+    if (toolbarBorderColor) parts.push(`border-color: ${toolbarBorderColor}`);
+    if (toolbarColors.hoverBg) parts.push(`--toolbar-hover-bg: ${toolbarColors.hoverBg}`);
+    if (toolbarColors.hoverText) parts.push(`--toolbar-hover-text: ${toolbarColors.hoverText}`);
+    return parts.length ? parts.join('; ') : undefined;
+  });
+  const clipboardDropdownHasCustomHover = $derived(!!(toolbarColors.hoverBg || toolbarColors.hoverText));
 
   // apply toolbar/popup theme when store loads or changes
   $effect(() => {
@@ -144,6 +158,9 @@
 
   // track if mouse is inside toolbar
   let mouseEntered = $state(true);
+
+  // whether the clipboard main paste button is visible (respects pasteHideWhenNoRecent)
+  let clipboardMainButtonVisible = $state(true);
 
   // clipboard dropdown open state
   let clipboardDropdownOpen = $state(false);
@@ -243,6 +260,7 @@
 
     // map rules to actions
     actions = data.rules.map(mapToAction).filter((a) => !!a);
+    clipboardMainButtonVisible = true;
     for (const action of actions) {
       if (action.id === CLIPBOARD_MARK) {
         const clipboardText = await invoke<string>('get_clipboard_text');
@@ -252,6 +270,10 @@
         } else {
           const last = clipboardHistory.current[0];
           action.label = last ? truncateClipboardText(last) : m.clipboard_empty();
+        }
+        if (pasteHideWhenNoRecent.current) {
+          const last = clipboardLastCopiedAt.current;
+          clipboardMainButtonVisible = last > 0 && Date.now() - last < 60_000;
         }
       } else if (action.rule.preview) {
         const result = await execute(action.rule, selection);
@@ -625,11 +647,14 @@
       in:fly={{ y: -10, duration: 100 }}
     >
       <div
-        class="flex h-7.5 w-fit overflow-hidden bg-base-200/95 {toolbarAppearance.current.blur ? 'backdrop-blur-xl' : 'backdrop-blur-sm'}"
+        class="flex h-7.5 w-fit overflow-hidden {toolbarAppearance.current.opaque ? 'bg-base-200' : 'bg-base-200/95'} {toolbarAppearance.current.blur ? 'backdrop-blur-xl' : 'backdrop-blur-sm'}"
         style={[
-          toolbarColors.bg ? `background: ${toolbarColors.bg}f2` : '',
-          toolbarColors.text ? `color: ${toolbarColors.text}` : ''
-        ].filter(Boolean).join('; ') || undefined}
+          toolbarColors.bg ? `background: ${toolbarColors.bg}${toolbarAppearance.current.opaque ? 'ff' : 'f2'}` : '',
+          toolbarColors.text ? `color: ${toolbarColors.text}` : '',
+          `font-weight: ${toolbarAppearance.current.fontWeight ?? 400}`
+        ]
+          .filter(Boolean)
+          .join('; ') || undefined}
         bind:this={container}
       >
         <span
@@ -648,20 +673,22 @@
               class="toolbar-clipboard-group join rounded-field"
               bind:this={clipboardDropdownRef}
             >
+              {#if clipboardMainButtonVisible}
+                <button
+                  class="toolbar-custom-btn join-item flex cursor-pointer items-center gap-1 rounded-r-none border-r border-base-content/10 px-1.5 transition-colors hover:bg-btn-hover hover:text-primary"
+                  onclick={() => pasteLastClipboard(action)}
+                  title={action.label}
+                >
+                  {#if showIcon && action.icon}
+                    <Icon icon={action.icon} class="size-4 shrink-0" />
+                  {/if}
+                  {#if showLabel}
+                    <span class="max-w-30 truncate text-xs opacity-75">{action.label}</span>
+                  {/if}
+                </button>
+              {/if}
               <button
-                class="toolbar-custom-btn join-item flex cursor-pointer items-center gap-1 rounded-r-none border-r border-base-content/10 px-1.5 transition-colors hover:bg-btn-hover hover:text-primary"
-                onclick={() => pasteLastClipboard(action)}
-                title={action.label}
-              >
-                {#if showIcon && action.icon}
-                  <Icon icon={action.icon} class="size-4 shrink-0" />
-                {/if}
-                {#if showLabel}
-                  <span class="max-w-30 truncate text-xs font-normal opacity-75">{action.label}</span>
-                {/if}
-              </button>
-              <button
-                class="toolbar-custom-btn join-item flex h-7.5 cursor-pointer items-center justify-center rounded-l-none px-1 transition-colors hover:bg-btn-hover hover:text-primary"
+                class="toolbar-custom-btn join-item flex h-7.5 cursor-pointer items-center justify-center {clipboardMainButtonVisible ? 'rounded-l-none' : 'rounded-field'} px-1 transition-colors hover:bg-btn-hover hover:text-primary"
                 onclick={(e) => {
                   e.stopPropagation();
                   toggleClipboardDropdown();
@@ -682,7 +709,7 @@
                 <Icon icon={action.icon} class="size-4 shrink-0" />
               {/if}
               {#if showLabel}
-                <span class="max-w-30 truncate text-xs font-normal opacity-75">{action.label}</span>
+                <span class="max-w-30 truncate text-xs opacity-75">{action.label}</span>
               {/if}
             </button>
           {/if}
@@ -708,13 +735,14 @@
         bind:this={clipboardDropdownWrapper}
       >
         <ul
-          class="toolbar-clipboard-dropdown flex min-w-52 max-w-72 list-none flex-col gap-0.5 overflow-hidden rounded-lg border border-border border-solid bg-base-100 p-1.5"
+          class="toolbar-clipboard-dropdown flex min-w-52 max-w-72 list-none flex-col gap-0.5 overflow-hidden rounded-lg border border-solid p-1.5 {!toolbarColors.bg ? 'bg-base-100' : ''} {!toolbarColors.text ? 'text-base-content' : ''} {!toolbarBorderColor ? 'border-border' : ''} {clipboardDropdownHasCustomHover ? 'toolbar-dropdown-has-custom-hover' : ''}"
+          style={clipboardDropdownStyle}
           role="menu"
           bind:this={clipboardDropdownEl}
         >
           <li role="none">
             <button
-              class="flex w-full items-center gap-2 px-2 py-1.5 text-left text-sm hover:bg-base-200"
+              class="toolbar-clipboard-dropdown-item flex w-full items-center gap-2 px-2 py-1.5 text-left text-sm {!clipboardDropdownHasCustomHover ? 'hover:bg-base-200' : ''}"
               role="menuitem"
               onclick={() => { const a = actions.find((x) => x.id === CLIPBOARD_MARK); a && executeClipboardAction(a, lastText); }}
             >
@@ -725,13 +753,13 @@
             </button>
           </li>
           {#if historyItems.length > 0 || pinnedItems.length > 0}
-            <li class="my-0.5 border-t border-border" role="separator"></li>
+            <li class="my-0.5 border-t border-border" style={toolbarBorderColor ? `border-color: ${toolbarBorderColor}` : undefined} role="separator"></li>
           {/if}
           {#each historyItems as text, i (i)}
             {#if text}
               <li role="none">
                 <button
-                  class="flex w-full items-center gap-2 px-2 py-1.5 text-left text-sm hover:bg-base-200"
+                  class="toolbar-clipboard-dropdown-item flex w-full items-center gap-2 px-2 py-1.5 text-left text-sm {!clipboardDropdownHasCustomHover ? 'hover:bg-base-200' : ''}"
                   role="menuitem"
                   onclick={() => { const a = actions.find((x) => x.id === CLIPBOARD_MARK); a && executeClipboardAction(a, text); }}
                 >
@@ -742,11 +770,11 @@
             {/if}
           {/each}
           {#if pinnedItems.length > 0}
-            <li class="my-0.5 border-t border-border" role="separator"></li>
+            <li class="my-0.5 border-t border-border" style={toolbarBorderColor ? `border-color: ${toolbarBorderColor}` : undefined} role="separator"></li>
             {#each pinnedItems as item, i (item.id)}
               <li role="none">
                 <button
-                  class="flex w-full items-center gap-2 px-2 py-1.5 text-left text-sm hover:bg-base-200"
+                  class="toolbar-clipboard-dropdown-item flex w-full items-center gap-2 px-2 py-1.5 text-left text-sm {!clipboardDropdownHasCustomHover ? 'hover:bg-base-200' : ''}"
                   role="menuitem"
                   onclick={() => { const a = actions.find((x) => x.id === CLIPBOARD_MARK); a && executeClipboardAction(a, item.text); }}
                 >
@@ -794,5 +822,13 @@
   :global(.toolbar-clipboard-dropdown) {
     border-radius: 0.5rem;
     box-shadow: none;
+    cursor: pointer;
+  }
+  :global(.toolbar-clipboard-dropdown-item) {
+    cursor: pointer;
+  }
+  :global(.toolbar-dropdown-has-custom-hover .toolbar-clipboard-dropdown-item:hover) {
+    background-color: var(--toolbar-hover-bg, var(--color-base-200)) !important;
+    color: var(--toolbar-hover-text, inherit) !important;
   }
 </style>

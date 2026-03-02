@@ -34,6 +34,7 @@
     "@fontsource-variable/noto-sans": "^5.2.10",
     "@fontsource-variable/noto-sans-sc": "^5.2.10",
     "@fontsource/pretendard": "^5.2.5",
+    "@tabler/icons-svelte-runes": "^3.38.0",
     "@tauri-apps/api": "^2.10.1",
     "@tauri-apps/plugin-autostart": "^2.5.1",
     "@tauri-apps/plugin-dialog": "^2.6.0",

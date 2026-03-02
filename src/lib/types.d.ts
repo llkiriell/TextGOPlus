@@ -100,12 +100,20 @@ export type ToolbarCustomColors = {
 };
 
 /**
- * Toolbar appearance options (shadow, blur).
+ * Toolbar appearance options (shadow, blur, opaque, fontWeight).
  */
 export type ToolbarAppearance = {
   shadow: boolean;
   blur: boolean;
+  opaque: boolean;
+  /** Font weight for toolbar text (400-700). */
+  fontWeight?: number;
 };
+
+/**
+ * Icon package identifier.
+ */
+export type IconPackage = 'phosphor' | 'tabler';
 
 /**
  * Action type.

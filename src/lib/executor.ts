@@ -80,6 +80,7 @@ export const DEFAULT_ACTIONS: Processor[] = [
     process: (text: string) => {
       if (text) {
         invoke('set_clipboard_text', { text });
+        addToClipboardHistory(text);
       }
       return '';
     },

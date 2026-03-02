@@ -78,11 +78,17 @@
   const previewColors = $derived(draftColors[previewTheme]);
   const previewHoverBg = $derived(previewColors.hoverBg || DEFAULT_HEX[previewTheme].hoverBg);
   const previewHoverText = $derived(previewColors.hoverText || DEFAULT_HEX[previewTheme].hoverText);
+  const fontWeight = $derived(toolbarAppearance.current.fontWeight ?? 400);
   const toolbarBarStyle = $derived(
-    [previewColors.bg ? `background: ${previewColors.bg}f2` : '', previewColors.text ? `color: ${previewColors.text}` : '']
+    [
+      previewColors.bg ? `background: ${previewColors.bg}${toolbarAppearance.current.opaque ? 'ff' : 'f2'}` : '',
+      previewColors.text ? `color: ${previewColors.text}` : '',
+      `font-weight: ${fontWeight}`
+    ]
       .filter(Boolean)
       .join('; ') || undefined
   );
+  const previewBarBgClass = $derived(toolbarAppearance.current.opaque ? 'bg-base-200' : 'bg-base-200/95');
 
   // mock actions for preview - showing all possible display modes (icon, label, both, overflow)
   const previewActions = [
@@ -162,6 +168,40 @@
         />
         <span class="text-sm">{m.toolbar_blur()}</span>
       </label>
+      <label class="label cursor-pointer gap-2">
+        <input
+          type="checkbox"
+          class="checkbox checkbox-sm"
+          checked={toolbarAppearance.current.opaque}
+          onchange={(e) => (toolbarAppearance.current = { ...toolbarAppearance.current, opaque: e.currentTarget.checked })}
+        />
+        <span class="text-sm">{m.toolbar_opaque()}</span>
+      </label>
+      <fieldset class="flex flex-col gap-2 pt-2">
+        <div class="flex items-center justify-between gap-1">
+          <Label tip={m.toolbar_font_weight_tip()}>{m.toolbar_font_weight()}</Label>
+          <span class="text-sm opacity-70">{toolbarAppearance.current.fontWeight ?? 400}</span>
+        </div>
+        <input
+          class="range w-full text-emphasis range-xs"
+          type="range"
+          min="400"
+          max="700"
+          step="100"
+          value={toolbarAppearance.current.fontWeight ?? 400}
+          oninput={(e) =>
+            (toolbarAppearance.current = {
+              ...toolbarAppearance.current,
+              fontWeight: parseInt(e.currentTarget.value, 10)
+            })}
+        />
+        <div class="flex justify-between text-xs opacity-70">
+          <span>400</span>
+          <span>500</span>
+          <span>600</span>
+          <span>700</span>
+        </div>
+      </fieldset>
     </fieldset>
     </Setting>
   </div>
@@ -396,7 +436,7 @@
             style={previewWrapperStyle}
             in:fly={{ y: -10, duration: 100 }}
           >
-            <div id="appearance-preview-toolbar-bar" class="flex h-7.5 w-fit overflow-hidden rounded-box bg-base-200/95 text-base-content {previewBarBlurClass}"
+            <div id="appearance-preview-toolbar-bar" class="flex h-7.5 w-fit overflow-hidden rounded-box text-base-content {previewBarBgClass} {previewBarBlurClass}"
               style={toolbarBarStyle}
             >
               <span class="flex cursor-default items-center opacity-20">
@@ -415,7 +455,7 @@
                     <Icon icon={action.icon} class="size-4 shrink-0" />
                   {/if}
                   {#if showLabel}
-                    <span class="max-w-30 truncate text-xs font-normal">{action.label}</span>
+                    <span class="max-w-30 truncate text-xs">{action.label}</span>
                   {/if}
                 </button>
               {/each}

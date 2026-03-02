@@ -8,6 +8,7 @@
     autoStart,
     autoUpdate,
     historySize,
+    iconPackage,
     longPress,
     longPressDuration,
     minimizeToTray,
@@ -93,6 +94,18 @@
           { value: 'system', label: m.system_theme() }
         ]}
         bind:value={theme.current}
+        class="w-36 select-sm"
+      />
+    </fieldset>
+    <div class="divider my-0 opacity-60"></div>
+    <fieldset class="flex items-center justify-between gap-1">
+      <Label tip={m.icon_package_settings_tip()}>{m.icon_package_settings()}</Label>
+      <Select
+        options={[
+          { value: 'phosphor', label: m.icon_package_phosphor() },
+          { value: 'tabler', label: m.icon_package_tabler() }
+        ]}
+        bind:value={iconPackage.current}
         class="w-36 select-sm"
       />
     </fieldset>

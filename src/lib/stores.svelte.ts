@@ -142,12 +142,23 @@ export const toolbarCustomColors = persisted<ToolbarCustomColors>('toolbarCustom
   })
 });
 
-// toolbar appearance (shadow, blur)
+// toolbar appearance (shadow, blur, opaque, fontWeight)
 export const DEFAULT_TOOLBAR_APPEARANCE: ToolbarAppearance = {
   shadow: true,
-  blur: false
+  blur: false,
+  opaque: false,
+  fontWeight: 400
 };
-export const toolbarAppearance = persisted<ToolbarAppearance>('toolbarAppearance', DEFAULT_TOOLBAR_APPEARANCE);
+export const toolbarAppearance = persisted<ToolbarAppearance>('toolbarAppearance', DEFAULT_TOOLBAR_APPEARANCE, {
+  transform: (value) => ({
+    ...DEFAULT_TOOLBAR_APPEARANCE,
+    ...value,
+    fontWeight: value.fontWeight ?? DEFAULT_TOOLBAR_APPEARANCE.fontWeight
+  })
+});
+
+// icon package (phosphor | tabler)
+export const iconPackage = persisted<'phosphor' | 'tabler'>('iconPackage', 'phosphor');
 
 // theme (light / dark / system)
 export const theme = persisted<string>('theme', 'light', {
@@ -261,6 +272,12 @@ export const clipboardPinned = persisted<ClipboardPinnedItem[]>('clipboardPinned
 
 // clipboard history size (3, 5, 7, 10)
 export const clipboardSize = persisted<number>('clipboardSize', 5);
+
+// hide paste button when no text copied in last minute
+export const pasteHideWhenNoRecent = persisted<boolean>('pasteHideWhenNoRecent', false);
+
+// persisted timestamp of last NEW clipboard item added
+export const clipboardLastCopiedAt = persisted<number>('clipboardLastCopiedAt', 0);
 
 // Node.js path
 export const nodePath = persisted<string>('nodePath', '');

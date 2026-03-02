@@ -1,8 +1,9 @@
 <script lang="ts">
   import { enhance } from '$app/forms';
   import { alert, Icon, Label, Modal } from '$lib/components';
-  import { phosphorIcons } from '$lib/components/Icon.svelte';
+  import { phosphorIcons, tablerIcons } from '$lib/components/Icon.svelte';
   import { m } from '$lib/paraglide/messages';
+  import { iconPackage } from '$lib/stores.svelte';
   import { open } from '@tauri-apps/plugin-dialog';
   import { readTextFile } from '@tauri-apps/plugin-fs';
   import { ArrowsLeftRightIcon, UploadIcon } from 'phosphor-svelte';
@@ -19,14 +20,14 @@
   // search container
   let searchContainer: HTMLDivElement;
 
+  const availableIcons = $derived(iconPackage.current === 'tabler' ? tablerIcons : phosphorIcons);
+
   // filtered icons based on search input
   let filteredIcons = $derived.by(() => {
     const search = searchInput.trim();
     if (search.length > 0) {
-      return Object.keys(phosphorIcons)
-        .filter((name) => {
-          return name.toLowerCase().includes(search.toLowerCase());
-        })
+      return Object.keys(availableIcons)
+        .filter((name) => name.toLowerCase().includes(search.toLowerCase()))
         .splice(0, 99); // limit to 99 results
     }
     return [];
@@ -105,7 +106,9 @@
   >
     <fieldset class="fieldset">
       <!-- icon selection -->
-      <Label tip={m.built_in_icons_tip()}>{m.built_in_icons()}</Label>
+      <Label tip={iconPackage.current === 'tabler' ? m.built_in_icons_tabler_tip() : m.built_in_icons_tip()}>
+        {m.built_in_icons()}
+      </Label>
       <div class="relative" bind:this={searchContainer}>
         <input
           type="search"

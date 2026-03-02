@@ -2,7 +2,7 @@
   import { Button, CodeMirror, Label, List, Modal, Select, Setting } from '$lib/components';
   import { truncateClipboardText } from '$lib/clipboard';
   import { m } from '$lib/paraglide/messages';
-  import { clipboardPinned, clipboardSize } from '$lib/stores.svelte';
+  import { clipboardPinned, clipboardSize, pasteHideWhenNoRecent } from '$lib/stores.svelte';
   import type { ClipboardCodeLang, ClipboardPinnedItem, ClipboardPinnedType } from '$lib/types';
   import { javascript } from '@codemirror/lang-javascript';
   import { markdown } from '@codemirror/lang-markdown';
@@ -132,6 +132,15 @@
 <div class="flex flex-col gap-2">
   <Setting icon={ClipboardTextIcon} title={m.clipboard_settings()} class="min-h-(--app-h)">
     <fieldset class="fieldset">
+      <label class="label cursor-pointer gap-2">
+        <input
+          type="checkbox"
+          class="checkbox checkbox-sm"
+          bind:checked={pasteHideWhenNoRecent.current}
+        />
+        <span class="text-sm" title={m.paste_hide_when_no_recent_tip()}>{m.paste_hide_when_no_recent()}</span>
+      </label>
+      <div class="divider my-0 opacity-60"></div>
       <Label>{m.clipboard_history_size()}</Label>
       <select
         class="select select-sm w-36"
