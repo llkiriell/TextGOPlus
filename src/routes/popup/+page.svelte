@@ -2,11 +2,12 @@
   import { Button, CodeMirror, Icon } from '$lib/components';
   import { createLLMClient, type ChatMessage, type LLMClient } from '$lib/llm';
   import { m } from '$lib/paraglide/messages';
-  import { popupPinned, prompts } from '$lib/stores.svelte';
+  import { popupPinned, prompts, toolbarPopupTheme } from '$lib/stores.svelte';
   import type { Entry } from '$lib/types';
   import { invoke } from '@tauri-apps/api/core';
   import { listen } from '@tauri-apps/api/event';
   import { getCurrentWindow } from '@tauri-apps/api/window';
+  import type { Theme } from '@tauri-apps/api/window';
   import { openUrl } from '@tauri-apps/plugin-opener';
   import { marked } from 'marked';
   import {
@@ -25,6 +26,16 @@
 
   // current window
   const currentWindow = getCurrentWindow();
+
+  // apply toolbar/popup theme when store loads or changes
+  $effect(() => {
+    const value = toolbarPopupTheme.current;
+    const resolved = value === 'system'
+      ? (window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+      : value;
+    document.documentElement.setAttribute('data-theme', resolved);
+    currentWindow.setTheme(resolved as Theme);
+  });
 
   // shortcut trigger record
   let entry: Entry | null = $state(null);

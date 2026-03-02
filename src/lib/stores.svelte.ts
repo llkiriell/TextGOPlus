@@ -1,5 +1,5 @@
 import { manager } from '$lib/shortcut';
-import type { CustomLLMProvider, Entry, Model, Prompt, Regexp, Script, Searcher, Shortcut } from '$lib/types';
+import type { CustomLLMProvider, Entry, Model, Prompt, Regexp, Script, Searcher, Shortcut, ToolbarCustomColors } from '$lib/types';
 import { decrypt, encrypt } from '$lib/utils';
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow, type Theme } from '@tauri-apps/api/window';
@@ -107,6 +107,16 @@ function persisted<T>(key: string, initial: T, options?: Options<T>) {
     }
   };
 }
+
+// theme for toolbar and popup windows (light / dark / system) - independent from main app
+export const toolbarPopupTheme = persisted<string>('toolbarPopupTheme', 'system');
+
+// custom colors for toolbar (empty string = use theme default)
+export const DEFAULT_TOOLBAR_COLORS: ToolbarCustomColors = {
+  light: { bg: '', text: '', hoverBg: '', hoverText: '' },
+  dark: { bg: '', text: '', hoverBg: '', hoverText: '' }
+};
+export const toolbarCustomColors = persisted<ToolbarCustomColors>('toolbarCustomColors', DEFAULT_TOOLBAR_COLORS);
 
 // theme (light / dark / system)
 export const theme = persisted<string>('theme', 'light', {

@@ -2,7 +2,7 @@
   import { Icon } from '$lib/components';
   import { PROMPT_MARK, SCRIPT_MARK, SEARCHER_MARK } from '$lib/constants';
   import { CONVERT_ACTIONS, DEFAULT_ACTIONS, execute, GENERAL_ACTIONS, PROCESS_ACTIONS } from '$lib/executor';
-  import { prompts, scripts, searchers } from '$lib/stores.svelte';
+  import { prompts, scripts, searchers, toolbarCustomColors, toolbarPopupTheme } from '$lib/stores.svelte';
   import type { Rule, WindowPlacement } from '$lib/types';
   import { invoke } from '@tauri-apps/api/core';
   import { LogicalPosition, LogicalSize } from '@tauri-apps/api/dpi';
@@ -17,6 +17,24 @@
   import type { Component } from 'svelte';
   import { mount, onMount, tick, unmount } from 'svelte';
   import { fly } from 'svelte/transition';
+
+  // resolved theme (light/dark) for custom colors
+  const resolvedTheme = $derived(
+    toolbarPopupTheme.current === 'system'
+      ? (window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+      : toolbarPopupTheme.current
+  );
+  const toolbarColors = $derived(toolbarCustomColors.current[resolvedTheme as 'light' | 'dark']);
+
+  // apply toolbar/popup theme when store loads or changes
+  $effect(() => {
+    const value = toolbarPopupTheme.current;
+    const resolved = value === 'system'
+      ? (window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+      : value;
+    document.documentElement.setAttribute('data-theme', resolved);
+    getCurrentWindow().setTheme(resolved as import('@tauri-apps/api/window').Theme);
+  });
 
   // maximum visible actions in toolbar
   const MAX_VISIBLE_ACTIONS = 6;
@@ -390,8 +408,20 @@
 
 <main class="bg-transparent p-1 select-none">
   {#if initialized && actions.length > 0}
-    <div class="w-fit overflow-hidden rounded-box border shadow-sm" in:fly={{ y: -10, duration: 100 }}>
-      <div class="flex h-7.5 w-fit bg-base-200/95 backdrop-blur-sm" bind:this={container}>
+    <div
+      class="toolbar-custom-colors w-fit overflow-hidden rounded-box border shadow-sm {toolbarColors.hoverBg ? 'toolbar-has-custom-hover-bg' : ''} {toolbarColors.hoverText ? 'toolbar-has-custom-hover-text' : ''}"
+      style:--toolbar-hover-bg={toolbarColors.hoverBg || undefined}
+      style:--toolbar-hover-text={toolbarColors.hoverText || undefined}
+      in:fly={{ y: -10, duration: 100 }}
+    >
+      <div
+        class="flex h-7.5 w-fit bg-base-200/95 backdrop-blur-sm"
+        style={[
+          toolbarColors.bg ? `background: ${toolbarColors.bg}f2` : '',
+          toolbarColors.text ? `color: ${toolbarColors.text}` : ''
+        ].filter(Boolean).join('; ') || undefined}
+        bind:this={container}
+      >
         <span
           class="flex cursor-grabbing items-center opacity-20 transition-opacity"
           class:hover:opacity-90={mouseEntered}
@@ -403,9 +433,7 @@
           {@const showIcon = action.rule.displayMode !== 'label'}
           {@const showLabel = action.rule.displayMode !== 'icon'}
           <button
-            class="flex cursor-pointer items-center gap-1 px-1.5 transition-colors"
-            class:hover:bg-btn-hover={mouseEntered}
-            class:hover:text-primary={mouseEntered}
+            class="toolbar-custom-btn flex cursor-pointer items-center gap-1 px-1.5 transition-colors hover:bg-btn-hover hover:text-primary"
             onclick={() => executeAction(action)}
             title={action.label}
           >
@@ -419,9 +447,7 @@
         {/each}
         {#if overflowActions.length > 0}
           <button
-            class="h-7.5 cursor-pointer opacity-60 transition-all"
-            class:hover:bg-btn-hover={mouseEntered}
-            class:hover:opacity-100={mouseEntered}
+            class="toolbar-custom-btn h-7.5 cursor-pointer opacity-60 transition-all hover:bg-btn-hover hover:opacity-100"
             onclick={showMoreActions}
           >
             <DotsThreeVerticalIcon weight="bold" class="size-5" />
@@ -438,5 +464,11 @@
     body {
       background: transparent;
     }
+  }
+  :global(.toolbar-custom-colors.toolbar-has-custom-hover-bg .toolbar-custom-btn:hover) {
+    background-color: var(--toolbar-hover-bg) !important;
+  }
+  :global(.toolbar-custom-colors.toolbar-has-custom-hover-text .toolbar-custom-btn:hover) {
+    color: var(--toolbar-hover-text) !important;
   }
 </style>

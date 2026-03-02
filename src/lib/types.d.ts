@@ -81,6 +81,24 @@ export type OutputMode = 'replace' | 'popup';
 export type DisplayMode = 'icon' | 'label' | 'both';
 
 /**
+ * Custom colors for toolbar (empty string = use theme default).
+ */
+export type ToolbarThemeColors = {
+  bg: string;
+  text: string;
+  hoverBg: string;
+  hoverText: string;
+};
+
+/**
+ * Custom colors for toolbar in light and dark mode.
+ */
+export type ToolbarCustomColors = {
+  light: ToolbarThemeColors;
+  dark: ToolbarThemeColors;
+};
+
+/**
  * Action type.
  */
 export type ActionType = 'builtin' | 'script' | 'prompt' | 'searcher';
