@@ -88,6 +88,7 @@ export type ToolbarThemeColors = {
   text: string;
   hoverBg: string;
   hoverText: string;
+  borderColor: string;
 };
 
 /**
@@ -96,6 +97,14 @@ export type ToolbarThemeColors = {
 export type ToolbarCustomColors = {
   light: ToolbarThemeColors;
   dark: ToolbarThemeColors;
+};
+
+/**
+ * Toolbar appearance options (shadow, blur).
+ */
+export type ToolbarAppearance = {
+  shadow: boolean;
+  blur: boolean;
 };
 
 /**

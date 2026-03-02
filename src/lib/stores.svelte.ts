@@ -1,5 +1,5 @@
 import { manager } from '$lib/shortcut';
-import type { CustomLLMProvider, Entry, Model, Prompt, Regexp, Script, Searcher, Shortcut, ToolbarCustomColors } from '$lib/types';
+import type { CustomLLMProvider, Entry, Model, Prompt, Regexp, Script, Searcher, Shortcut, ToolbarAppearance, ToolbarCustomColors } from '$lib/types';
 import { decrypt, encrypt } from '$lib/utils';
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow, type Theme } from '@tauri-apps/api/window';
@@ -19,6 +19,8 @@ type Snapshot<T> = ReturnType<typeof $state.snapshot<T>>;
 type Options<T> = {
   /** Callback function when loading is complete. */
   onload?: (value: T) => void;
+  /** Transform loaded value before assigning (e.g. merge with defaults). */
+  transform?: (value: T) => T;
   decrypt?: (value: T) => T;
   /** Callback function when the stored value changes. */
   onchange?: (value: T | Snapshot<T>) => void;
@@ -44,7 +46,9 @@ function persisted<T>(key: string, initial: T, options?: Options<T>) {
   // load data from store
   store.get<T>(key).then((item) => {
     if (item !== undefined) {
-      state = options?.decrypt?.(item) ?? item;
+      let loaded = options?.decrypt?.(item) ?? item;
+      loaded = options?.transform?.(loaded) ?? loaded;
+      state = loaded;
       options?.onload?.(state);
       options?.onchange?.(state);
     }
@@ -87,7 +91,9 @@ function persisted<T>(key: string, initial: T, options?: Options<T>) {
       syncing = true;
       store.get<T>(key).then((item) => {
         if (item !== undefined) {
-          state = options?.decrypt?.(item) ?? item;
+          let loaded = options?.decrypt?.(item) ?? item;
+          loaded = options?.transform?.(loaded) ?? loaded;
+          state = loaded;
           options?.onchange?.(state);
         }
         // mark syncing as complete
@@ -113,10 +119,22 @@ export const toolbarPopupTheme = persisted<string>('toolbarPopupTheme', 'system'
 
 // custom colors for toolbar (empty string = use theme default)
 export const DEFAULT_TOOLBAR_COLORS: ToolbarCustomColors = {
-  light: { bg: '', text: '', hoverBg: '', hoverText: '' },
-  dark: { bg: '', text: '', hoverBg: '', hoverText: '' }
+  light: { bg: '', text: '', hoverBg: '', hoverText: '', borderColor: '' },
+  dark: { bg: '', text: '', hoverBg: '', hoverText: '', borderColor: '' }
 };
-export const toolbarCustomColors = persisted<ToolbarCustomColors>('toolbarCustomColors', DEFAULT_TOOLBAR_COLORS);
+export const toolbarCustomColors = persisted<ToolbarCustomColors>('toolbarCustomColors', DEFAULT_TOOLBAR_COLORS, {
+  transform: (value) => ({
+    light: { ...DEFAULT_TOOLBAR_COLORS.light, ...value.light },
+    dark: { ...DEFAULT_TOOLBAR_COLORS.dark, ...value.dark }
+  })
+});
+
+// toolbar appearance (shadow, blur)
+export const DEFAULT_TOOLBAR_APPEARANCE: ToolbarAppearance = {
+  shadow: true,
+  blur: false
+};
+export const toolbarAppearance = persisted<ToolbarAppearance>('toolbarAppearance', DEFAULT_TOOLBAR_APPEARANCE);
 
 // theme (light / dark / system)
 export const theme = persisted<string>('theme', 'light', {

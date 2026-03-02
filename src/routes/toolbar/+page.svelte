@@ -2,7 +2,7 @@
   import { Icon } from '$lib/components';
   import { PROMPT_MARK, SCRIPT_MARK, SEARCHER_MARK } from '$lib/constants';
   import { CONVERT_ACTIONS, DEFAULT_ACTIONS, execute, GENERAL_ACTIONS, PROCESS_ACTIONS } from '$lib/executor';
-  import { prompts, scripts, searchers, toolbarCustomColors, toolbarPopupTheme } from '$lib/stores.svelte';
+  import { prompts, scripts, searchers, toolbarAppearance, toolbarCustomColors, toolbarPopupTheme } from '$lib/stores.svelte';
   import type { Rule, WindowPlacement } from '$lib/types';
   import { invoke } from '@tauri-apps/api/core';
   import { LogicalPosition, LogicalSize } from '@tauri-apps/api/dpi';
@@ -25,6 +25,15 @@
       : toolbarPopupTheme.current
   );
   const toolbarColors = $derived(toolbarCustomColors.current[resolvedTheme as 'light' | 'dark']);
+
+  const toolbarBorderColor = $derived(String(toolbarColors.borderColor ?? '').trim());
+  const toolbarWrapperStyle = $derived.by(() => {
+    const parts: string[] = [];
+    if (toolbarBorderColor) parts.push(`border: 1px solid ${toolbarBorderColor}`);
+    if (toolbarColors.hoverBg) parts.push(`--toolbar-hover-bg: ${toolbarColors.hoverBg}`);
+    if (toolbarColors.hoverText) parts.push(`--toolbar-hover-text: ${toolbarColors.hoverText}`);
+    return parts.length ? parts.join('; ') : undefined;
+  });
 
   // apply toolbar/popup theme when store loads or changes
   $effect(() => {
@@ -409,13 +418,12 @@
 <main class="bg-transparent p-1 select-none">
   {#if initialized && actions.length > 0}
     <div
-      class="toolbar-custom-colors w-fit overflow-hidden rounded-box border shadow-sm {toolbarColors.hoverBg ? 'toolbar-has-custom-hover-bg' : ''} {toolbarColors.hoverText ? 'toolbar-has-custom-hover-text' : ''}"
-      style:--toolbar-hover-bg={toolbarColors.hoverBg || undefined}
-      style:--toolbar-hover-text={toolbarColors.hoverText || undefined}
+      class="toolbar-custom-colors w-fit overflow-hidden rounded-box {!toolbarBorderColor ? 'border border-base-content/10' : ''} {toolbarAppearance.current.shadow ? 'shadow-sm' : ''} {toolbarColors.hoverBg ? 'toolbar-has-custom-hover-bg' : ''} {toolbarColors.hoverText ? 'toolbar-has-custom-hover-text' : ''}"
+      style={toolbarWrapperStyle}
       in:fly={{ y: -10, duration: 100 }}
     >
       <div
-        class="flex h-7.5 w-fit bg-base-200/95 backdrop-blur-sm"
+        class="flex h-7.5 w-fit bg-base-200/95 {toolbarAppearance.current.blur ? 'backdrop-blur-xl' : 'backdrop-blur-sm'}"
         style={[
           toolbarColors.bg ? `background: ${toolbarColors.bg}f2` : '',
           toolbarColors.text ? `color: ${toolbarColors.text}` : ''

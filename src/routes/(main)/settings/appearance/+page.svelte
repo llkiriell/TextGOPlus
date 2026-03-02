@@ -3,6 +3,7 @@
   import { m } from '$lib/paraglide/messages';
   import {
     DEFAULT_TOOLBAR_COLORS,
+    toolbarAppearance,
     toolbarCustomColors,
     toolbarPopupTheme
   } from '$lib/stores.svelte';
@@ -19,21 +20,36 @@
   import { fly } from 'svelte/transition';
   import { onMount } from 'svelte';
 
-  // draft colors for real-time preview (user edits here, Apply persists)
-  let draftColors = $state<typeof DEFAULT_TOOLBAR_COLORS>({ ...DEFAULT_TOOLBAR_COLORS });
+  // draft colors for real-time preview (user edits here, Apply persists). Deep copy so borderColor and all keys are always present.
+  let draftColors = $state<typeof DEFAULT_TOOLBAR_COLORS>({
+    light: { ...DEFAULT_TOOLBAR_COLORS.light },
+    dark: { ...DEFAULT_TOOLBAR_COLORS.dark }
+  });
 
   onMount(() => {
+    const stored = toolbarCustomColors.current;
     draftColors = {
-      light: { ...toolbarCustomColors.current.light },
-      dark: { ...toolbarCustomColors.current.dark }
+      light: { ...DEFAULT_TOOLBAR_COLORS.light, ...stored.light, borderColor: stored.light?.borderColor ?? '' },
+      dark: { ...DEFAULT_TOOLBAR_COLORS.dark, ...stored.dark, borderColor: stored.dark?.borderColor ?? '' }
     };
   });
 
   function applyColors() {
-    toolbarCustomColors.current = {
-      light: { ...draftColors.light },
-      dark: { ...draftColors.dark }
+    const light: typeof DEFAULT_TOOLBAR_COLORS.light = {
+      bg: draftColors.light.bg ?? '',
+      text: draftColors.light.text ?? '',
+      hoverBg: draftColors.light.hoverBg ?? '',
+      hoverText: draftColors.light.hoverText ?? '',
+      borderColor: draftColors.light.borderColor ?? ''
     };
+    const dark: typeof DEFAULT_TOOLBAR_COLORS.dark = {
+      bg: draftColors.dark.bg ?? '',
+      text: draftColors.dark.text ?? '',
+      hoverBg: draftColors.dark.hoverBg ?? '',
+      hoverText: draftColors.dark.hoverText ?? '',
+      borderColor: draftColors.dark.borderColor ?? ''
+    };
+    toolbarCustomColors.current = { light, dark };
   }
 
   function resetColors() {
@@ -83,7 +99,7 @@
 
   function updateColor(
     mode: 'light' | 'dark',
-    key: 'bg' | 'text' | 'hoverBg' | 'hoverText',
+    key: 'bg' | 'text' | 'hoverBg' | 'hoverText' | 'borderColor',
     value: string
   ) {
     const str = value.trim().replace(/^#/, '');
@@ -97,22 +113,55 @@
       [mode]: { ...draftColors[mode], [key]: hex }
     };
   }
+
+  const previewBorderColor = $derived(String(previewColors.borderColor ?? '').trim());
+  const previewWrapperClass = $derived(
+    `toolbar-preview-custom w-fit overflow-hidden rounded-box ${toolbarAppearance.current.shadow ? 'shadow-sm' : ''} ${!previewBorderColor ? 'border border-base-content/10' : ''}`
+  );
+  const previewWrapperStyle = $derived(
+    previewBorderColor
+      ? `border: 1px solid ${previewBorderColor}; --toolbar-hover-bg: ${previewHoverBg}; --toolbar-hover-text: ${previewHoverText}`
+      : `--toolbar-hover-bg: ${previewHoverBg}; --toolbar-hover-text: ${previewHoverText}`
+  );
+  const previewBarBlurClass = $derived(
+    toolbarAppearance.current.blur ? 'backdrop-blur-xl' : 'backdrop-blur-sm'
+  );
 </script>
 
 <div id="appearance-page" class="flex flex-col gap-2">
   <div id="appearance-theme-section">
     <Setting icon={CopySimpleIcon} title={m.toolbar_popup_theme()} tip={m.toolbar_popup_theme_tip()}>
-    <fieldset class="flex items-center justify-between gap-1">
-      <Label>{m.theme_settings()}</Label>
-      <Select
-        options={[
-          { value: 'light', label: m.light_theme() },
-          { value: 'dark', label: m.dark_theme() },
-          { value: 'system', label: m.system_theme() }
-        ]}
-        bind:value={toolbarPopupTheme.current}
-        class="w-36 select-sm"
-      />
+    <fieldset class="flex flex-col gap-2">
+      <div class="flex items-center justify-between gap-1">
+        <Label>{m.theme_settings()}</Label>
+        <Select
+          options={[
+            { value: 'light', label: m.light_theme() },
+            { value: 'dark', label: m.dark_theme() },
+            { value: 'system', label: m.system_theme() }
+          ]}
+          bind:value={toolbarPopupTheme.current}
+          class="w-36 select-sm"
+        />
+      </div>
+      <label class="label cursor-pointer gap-2">
+        <input
+          type="checkbox"
+          class="checkbox checkbox-sm"
+          checked={toolbarAppearance.current.shadow}
+          onchange={(e) => (toolbarAppearance.current = { ...toolbarAppearance.current, shadow: e.currentTarget.checked })}
+        />
+        <span class="text-sm">{m.toolbar_shadow()}</span>
+      </label>
+      <label class="label cursor-pointer gap-2">
+        <input
+          type="checkbox"
+          class="checkbox checkbox-sm"
+          checked={toolbarAppearance.current.blur}
+          onchange={(e) => (toolbarAppearance.current = { ...toolbarAppearance.current, blur: e.currentTarget.checked })}
+        />
+        <span class="text-sm">{m.toolbar_blur()}</span>
+      </label>
     </fieldset>
     </Setting>
   </div>
@@ -192,6 +241,24 @@
                 />
               </div>
             </label>
+            <label class="flex flex-col gap-1">
+              <span class="text-xs opacity-70">{m.toolbar_border_color()}</span>
+              <div class="flex gap-1">
+                <input
+                  type="color"
+                  class="h-8 w-12 shrink-0 cursor-pointer rounded border border-base-content/20"
+                  value={draftColors.light.borderColor || '#000000'}
+                  oninput={(e) => updateColor('light', 'borderColor', e.currentTarget.value)}
+                />
+                <input
+                  type="text"
+                  class="input input-sm w-full rounded border-base-content/20 font-mono text-xs"
+                  value={draftColors.light.borderColor}
+                  oninput={(e) => updateColor('light', 'borderColor', e.currentTarget.value)}
+                  placeholder="#"
+                />
+              </div>
+            </label>
           </div>
         </fieldset>
         <!-- Dark mode colors -->
@@ -266,6 +333,24 @@
                 />
               </div>
             </label>
+            <label class="flex flex-col gap-1">
+              <span class="text-xs opacity-70">{m.toolbar_border_color()}</span>
+              <div class="flex gap-1">
+                <input
+                  type="color"
+                  class="h-8 w-12 shrink-0 cursor-pointer rounded border border-base-content/20"
+                  value={draftColors.dark.borderColor || '#000000'}
+                  oninput={(e) => updateColor('dark', 'borderColor', e.currentTarget.value)}
+                />
+                <input
+                  type="text"
+                  class="input input-sm w-full rounded border-base-content/20 font-mono text-xs"
+                  value={draftColors.dark.borderColor}
+                  oninput={(e) => updateColor('dark', 'borderColor', e.currentTarget.value)}
+                  placeholder="#"
+                />
+              </div>
+            </label>
           </div>
         </fieldset>
         <div class="flex gap-2 pt-2">
@@ -306,13 +391,12 @@
         <div id="appearance-preview-full-width-box" class="flex h-full min-h-24 w-full items-center justify-center rounded-box bg-zinc-100 p-4">
           <div
             id="appearance-preview-toolbar-wrapper"
-            class="toolbar-preview-custom w-fit overflow-hidden rounded-box border border-base-content/10 shadow-sm"
+            class={previewWrapperClass}
             data-theme={previewTheme}
-            style:--toolbar-hover-bg={previewHoverBg}
-            style:--toolbar-hover-text={previewHoverText}
+            style={previewWrapperStyle}
             in:fly={{ y: -10, duration: 100 }}
           >
-            <div id="appearance-preview-toolbar-bar" class="flex h-7.5 w-fit overflow-hidden rounded-box bg-base-200/95 text-base-content backdrop-blur-sm"
+            <div id="appearance-preview-toolbar-bar" class="flex h-7.5 w-fit overflow-hidden rounded-box bg-base-200/95 text-base-content {previewBarBlurClass}"
               style={toolbarBarStyle}
             >
               <span class="flex cursor-default items-center opacity-20">
