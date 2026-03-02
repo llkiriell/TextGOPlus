@@ -210,6 +210,7 @@ fn setup_app(app: &mut App) -> Result<(), Box<dyn std::error::Error>> {
         "Open TextGO".to_string(),
         "Manage Shortcuts".to_string(),
         "View History".to_string(),
+        "Clipboard".to_string(),
         "Settings...".to_string(),
         "Quit".to_string(),
     )?;

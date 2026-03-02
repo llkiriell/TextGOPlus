@@ -1,8 +1,19 @@
-import { PROMPT_MARK, SCRIPT_MARK, SEARCHER_MARK } from '$lib/constants';
+import { CLIPBOARD_MARK, PROMPT_MARK, SCRIPT_MARK, SEARCHER_MARK } from '$lib/constants';
 import { evalAsync, evalSync } from '$lib/evaluator';
 import { isMouseShortcut } from '$lib/helpers';
 import { m } from '$lib/paraglide/messages';
-import { denoPath, entries, historySize, nodePath, prompts, pythonPath, scripts, searchers } from '$lib/stores.svelte';
+import { addToClipboardHistory } from '$lib/clipboard';
+import {
+  clipboardHistory,
+  denoPath,
+  entries,
+  historySize,
+  nodePath,
+  prompts,
+  pythonPath,
+  scripts,
+  searchers
+} from '$lib/stores.svelte';
 import type { Entry, Processor, Prompt, Rule, Script, WindowPlacement } from '$lib/types';
 import { invoke } from '@tauri-apps/api/core';
 import { openPath, openUrl } from '@tauri-apps/plugin-opener';
@@ -28,6 +39,7 @@ import {
 import {
   ArrowsClockwiseIcon,
   BrowsersIcon,
+  ClipboardTextIcon,
   CopySimpleIcon,
   FolderOpenIcon,
   FunctionIcon,
@@ -90,11 +102,25 @@ export const DEFAULT_ACTIONS: Processor[] = [
     label: m.paste(),
     icon: SelectionBackgroundIcon,
     process: async () => {
-      await invoke('send_paste_keys');
+      let text = clipboardHistory.current[0];
+      if (!text) {
+        text = await invoke<string>('get_clipboard_text');
+        if (text) addToClipboardHistory(text);
+      }
+      if (text) {
+        await invoke('enter_text', { text, clipboard: false });
+      }
       return '';
     },
     builtIn: true,
     noResult: true
+  },
+  {
+    value: CLIPBOARD_MARK,
+    label: m.clipboard_action(),
+    icon: ClipboardTextIcon,
+    process: () => '',
+    builtIn: true
   }
 ];
 
@@ -236,6 +262,38 @@ export const PROCESS_ACTIONS: Processor[] = [
 const findBuiltinAction = memoize((action: string) =>
   [...DEFAULT_ACTIONS, ...GENERAL_ACTIONS, ...CONVERT_ACTIONS, ...PROCESS_ACTIONS].find((a) => a.value === action)
 );
+
+/**
+ * Clipboard executor - applies rule to chosen clipboard text.
+ */
+const clipboardExecutor: Executor = async (rule, entry, placement) => {
+  if (rule.action !== CLIPBOARD_MARK) {
+    return false;
+  }
+
+  const text = entry.selection;
+  if (!text) return true;
+
+  entry.actionType = 'builtin';
+  entry.actionLabel = m.clipboard_action();
+  entry.result = text;
+  if (rule.history) {
+    saveHistory(entry);
+  }
+
+  if (rule.outputMode === 'replace') {
+    await invoke('enter_text', {
+      text,
+      clipboard: rule.clipboard
+    });
+  } else if (rule.outputMode === 'popup') {
+    entry.copyOnPopup = rule.clipboard;
+    await showPopup(entry, placement);
+  } else if (rule.clipboard) {
+    await invoke('set_clipboard_text', { text });
+  }
+  return true;
+};
 
 /**
  * Default executor - shows main window when no action is specified.
@@ -400,7 +458,14 @@ const builtinExecutor: Executor = async (rule, entry, placement) => {
 /**
  * Chain of executors to try.
  */
-const EXECUTORS: Executor[] = [defaultExecutor, scriptExecutor, promptExecutor, searcherExecutor, builtinExecutor];
+const EXECUTORS: Executor[] = [
+  defaultExecutor,
+  clipboardExecutor,
+  scriptExecutor,
+  promptExecutor,
+  searcherExecutor,
+  builtinExecutor
+];
 
 /**
  * Execute action.
@@ -411,9 +476,15 @@ const EXECUTORS: Executor[] = [defaultExecutor, scriptExecutor, promptExecutor, 
  */
 export async function execute(rule: Rule, selection: string, placement?: WindowPlacement): Promise<string> {
   const datetime = new Date().toISOString();
-  // Skip clipboard read for paste-only action to minimize latency (paste only sends Ctrl+V).
+  // Skip clipboard read for paste-only and clipboard actions.
   const clipboard =
-    rule.action === 'paste' ? '' : await invoke<string>('get_clipboard_text');
+    rule.action === 'paste' || rule.action === CLIPBOARD_MARK
+      ? ''
+      : await invoke<string>('get_clipboard_text');
+
+  if (clipboard) {
+    addToClipboardHistory(clipboard);
+  }
 
   // generate record
   const entry: Entry = {

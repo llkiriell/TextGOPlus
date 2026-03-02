@@ -9,6 +9,7 @@
   import { openUrl } from '@tauri-apps/plugin-opener';
   import {
     ArrowLeftIcon,
+    ClipboardTextIcon,
     CodeIcon,
     GearIcon,
     GearSixIcon,
@@ -80,6 +81,7 @@
       {@render menu(RobotIcon, m.ai_conversation(), resolve('/settings/prompt'))}
       {@render menu(CodeIcon, m.script_execution(), resolve('/settings/script'))}
       {@render menu(MagnifyingGlassIcon, m.web_search(), resolve('/settings/searcher'))}
+      {@render menu(ClipboardTextIcon, m.clipboard_settings(), resolve('/settings/clipboard'))}
       <div class="divider my-0 opacity-50"></div>
       {@render menu(PaletteIcon, m.appearance_section(), resolve('/settings/appearance'))}
       {@render menu(GearIcon, m.general_settings(), resolve('/settings/general'))}

@@ -1,19 +1,39 @@
 <script lang="ts">
   import { Icon } from '$lib/components';
-  import { PROMPT_MARK, SCRIPT_MARK, SEARCHER_MARK } from '$lib/constants';
+  import { CLIPBOARD_MARK, PROMPT_MARK, SCRIPT_MARK, SEARCHER_MARK } from '$lib/constants';
+  import { addToClipboardHistory, truncateClipboardText } from '$lib/clipboard';
   import { CONVERT_ACTIONS, DEFAULT_ACTIONS, execute, GENERAL_ACTIONS, PROCESS_ACTIONS } from '$lib/executor';
-  import { prompts, scripts, searchers, toolbarAppearance, toolbarCustomColors, toolbarPopupTheme } from '$lib/stores.svelte';
+  import { m } from '$lib/paraglide/messages';
+  import {
+    clipboardHistory,
+    clipboardPinned,
+    clipboardSize,
+    prompts,
+    scripts,
+    searchers,
+    toolbarAppearance,
+    toolbarCustomColors,
+    toolbarPopupTheme
+  } from '$lib/stores.svelte';
   import type { Rule, WindowPlacement } from '$lib/types';
   import { invoke } from '@tauri-apps/api/core';
   import { LogicalPosition, LogicalSize } from '@tauri-apps/api/dpi';
   import { listen } from '@tauri-apps/api/event';
   import { Image } from '@tauri-apps/api/image';
-  import { IconMenuItem, Menu } from '@tauri-apps/api/menu';
+  import { IconMenuItem, Menu, PredefinedMenuItem } from '@tauri-apps/api/menu';
   import { currentMonitor, getCurrentWindow } from '@tauri-apps/api/window';
   import { type } from '@tauri-apps/plugin-os';
   import { memoize } from 'es-toolkit/function';
   import type { IconComponentProps } from 'phosphor-svelte';
-  import { CodeIcon, DotsThreeVerticalIcon, LineVerticalIcon, MagnifyingGlassIcon, RobotIcon } from 'phosphor-svelte';
+  import {
+    CaretDownIcon,
+    ClipboardTextIcon,
+    CodeIcon,
+    DotsThreeVerticalIcon,
+    LineVerticalIcon,
+    MagnifyingGlassIcon,
+    RobotIcon
+  } from 'phosphor-svelte';
   import type { Component } from 'svelte';
   import { mount, onMount, tick, unmount } from 'svelte';
   import { fly } from 'svelte/transition';
@@ -45,6 +65,65 @@
     getCurrentWindow().setTheme(resolved as import('@tauri-apps/api/window').Theme);
   });
 
+  // update dropdown position when it opens (for fixed positioning)
+  $effect(() => {
+    if (!clipboardDropdownOpen || !clipboardDropdownRef) {
+      clipboardDropdownPos = null;
+      return;
+    }
+    tick().then(() => {
+      const rect = clipboardDropdownRef?.getBoundingClientRect();
+      if (rect) {
+        clipboardDropdownPos = { left: rect.left, top: rect.bottom + 6 };
+      }
+    });
+  });
+
+  // resize window when clipboard dropdown opens/closes so dropdown is visible
+  $effect(() => {
+    const open = clipboardDropdownOpen;
+    if (!open) {
+      clipboardDropdownPos = null;
+      if (baseWindowHeight > 0 && container) {
+        tick().then(async () => {
+          try {
+            const visible = await currentWindow.isVisible();
+            if (!visible) return;
+            const dpr = window.devicePixelRatio;
+            const scale = await currentWindow.scaleFactor();
+            const rect = container.getBoundingClientRect();
+            const width = (rect.width + 10) * dpr / scale;
+            await currentWindow.setSize(new LogicalSize(width, baseWindowHeight));
+          } catch {
+            /* window may be hidden */
+          }
+        });
+      }
+      return;
+    }
+    tick().then(() => tick()).then(async () => {
+      if (!container) return;
+      try {
+        const dpr = window.devicePixelRatio;
+        const scale = await currentWindow.scaleFactor();
+        const rect = container.getBoundingClientRect();
+        baseWindowHeight = (rect.height + 10) * dpr / scale;
+        const dropdownRect = clipboardDropdownEl?.getBoundingClientRect();
+        const dropdownHeight = dropdownRect
+          ? (dropdownRect.height + 24) * dpr / scale
+          : 180;
+        const totalHeight = baseWindowHeight + dropdownHeight;
+        const dropdownWidth = dropdownRect?.width ?? 208;
+        const dropdownLeft = clipboardDropdownPos?.left ?? 0;
+        const minWidthForDropdown = dropdownLeft + dropdownWidth + 24;
+        const width = Math.max(rect.width + 10, minWidthForDropdown) * dpr / scale;
+        await currentWindow.setSize(new LogicalSize(width, totalHeight));
+      } catch {
+        /* resize may fail if window is hidden */
+      }
+    });
+  });
+
   // maximum visible actions in toolbar
   const MAX_VISIBLE_ACTIONS = 6;
 
@@ -65,6 +144,14 @@
 
   // track if mouse is inside toolbar
   let mouseEntered = $state(true);
+
+  // clipboard dropdown open state
+  let clipboardDropdownOpen = $state(false);
+  let clipboardDropdownRef: HTMLDivElement | null = $state(null);
+  let clipboardDropdownEl: HTMLUListElement | null = $state(null);
+  let clipboardDropdownWrapper: HTMLDivElement | null = $state(null);
+  let clipboardDropdownPos = $state<{ left: number; top: number } | null>(null);
+  let baseWindowHeight = 0;
 
   // toolbar action type
   type Action = {
@@ -157,13 +244,20 @@
     // map rules to actions
     actions = data.rules.map(mapToAction).filter((a) => !!a);
     for (const action of actions) {
-      if (action.rule.preview) {
-        // replace label with preview result
+      if (action.id === CLIPBOARD_MARK) {
+        const clipboardText = await invoke<string>('get_clipboard_text');
+        if (clipboardText?.trim()) {
+          addToClipboardHistory(clipboardText);
+          action.label = truncateClipboardText(clipboardText);
+        } else {
+          const last = clipboardHistory.current[0];
+          action.label = last ? truncateClipboardText(last) : m.clipboard_empty();
+        }
+      } else if (action.rule.preview) {
         const result = await execute(action.rule, selection);
         if (result) {
           action.label = result;
         } else {
-          // disable preview if execution failed
           action.rule.preview = false;
         }
       }
@@ -176,17 +270,102 @@
     await tick();
     if (container) {
       try {
-        // get container size
         const rect = container.getBoundingClientRect();
         const dpr = window.devicePixelRatio;
         const scale = await currentWindow.scaleFactor();
         const width = ((rect.width + 10) * dpr) / scale;
         const height = ((rect.height + 10) * dpr) / scale;
-        // set window size with some padding
+        baseWindowHeight = height;
         currentWindow.setSize(new LogicalSize(width, height));
       } catch (error) {
         console.error(`Failed to resize window: ${error}`);
       }
+    }
+  }
+
+  /**
+   * Paste last clipboard text (main button action).
+   */
+  async function pasteLastClipboard(action: Action) {
+    const lastText = clipboardHistory.current[0] || '';
+    const placement = await windowPlacement();
+    await executeClipboardAction(action, lastText, placement);
+  }
+
+  /**
+   * Toggle clipboard dropdown (dropdown button in grouped button).
+   */
+  function toggleClipboardDropdown() {
+    clipboardDropdownOpen = !clipboardDropdownOpen;
+  }
+
+  /**
+   * Show native clipboard menu (used when clipboard is in overflow menu).
+   */
+  async function showClipboardNativeMenu(action: Action) {
+    try {
+      const placement = await windowPlacement();
+      const lastText = clipboardHistory.current[0] || '';
+      const historyItems = clipboardHistory.current.slice(1, clipboardSize.current);
+      const pinnedItems = clipboardPinned.current;
+      const clipIcon = await iconToImage(ClipboardTextIcon);
+
+      const menuItems = [
+        await IconMenuItem.new({
+          id: 'clipboard-last',
+          text: lastText ? truncateClipboardText(lastText) : m.clipboard_last_copied(),
+          icon: clipIcon,
+          action: () => executeClipboardAction(action, lastText, placement)
+        }),
+        await PredefinedMenuItem.new({ item: 'Separator' })
+      ];
+
+      for (let i = 0; i < historyItems.length; i++) {
+        const text = historyItems[i];
+        if (!text) continue;
+        menuItems.push(
+          await IconMenuItem.new({
+            id: `clipboard-history-${i}`,
+            text: truncateClipboardText(text),
+            icon: clipIcon,
+            action: () => executeClipboardAction(action, text, placement)
+          })
+        );
+      }
+
+      if (pinnedItems.length > 0) {
+        menuItems.push(await PredefinedMenuItem.new({ item: 'Separator' }));
+        for (let i = 0; i < pinnedItems.length; i++) {
+          const item = pinnedItems[i];
+          menuItems.push(
+            await IconMenuItem.new({
+              id: `clipboard-pinned-${item.id}`,
+              text: `${i + 1}. ${truncateClipboardText(item.keyword || item.text)}`,
+              icon: clipIcon,
+              action: () => executeClipboardAction(action, item.text, placement)
+            })
+          );
+        }
+      }
+
+      const menu = await Menu.new({ items: menuItems });
+      const size = await currentWindow.innerSize();
+      const scale = await currentWindow.scaleFactor();
+      const pos = new LogicalPosition(size.width / scale / 2 - 80, 32);
+      await menu.popup(pos, currentWindow);
+    } catch (error) {
+      console.error(`Failed to show clipboard menu: ${error}`);
+    }
+  }
+
+  async function executeClipboardAction(action: Action, text: string, placement?: WindowPlacement) {
+    try {
+      clipboardDropdownOpen = false;
+      await currentWindow.hide();
+      const placementRes = placement ?? (await windowPlacement());
+      await execute(action.rule, text, placementRes);
+    } catch (error) {
+      console.error(`Failed to execute clipboard action: ${error}`);
     }
   }
 
@@ -199,11 +378,12 @@
       const menu = await Menu.new({
         items: await Promise.all(
           overflowActions.map(async (action) => {
+            const isClipboard = action.id === CLIPBOARD_MARK;
             return await IconMenuItem.new({
               id: action.id,
               text: action.label,
               icon: await iconToImage(action.icon),
-              action: () => executeAction(action)
+              action: () => (isClipboard ? showClipboardNativeMenu(action) : executeAction(action))
             });
           })
         )
@@ -376,6 +556,16 @@
     }
   }
 
+  /** Portal: mueve el nodo a body para evitar que el dropdown afecte el render del toolbar */
+  function portal(node: HTMLElement) {
+    document.body.appendChild(node);
+    return {
+      destroy() {
+        node.remove();
+      }
+    };
+  }
+
   onMount(async () => {
     // mark toolbar as initialized
     await invoke('mark_toolbar_initialized');
@@ -385,6 +575,7 @@
     // listen to window show/hide events
     const unlistenWindowShow = listen<string>('show-toolbar', (event) => {
       initialized = false;
+      clipboardDropdownOpen = false;
       setup(JSON.parse(event.payload)).then(() => {
         // show window without focusing
         currentWindow.isVisible().then((visible) => {
@@ -396,6 +587,7 @@
     });
     const unlistenWindowHide = listen('hide-toolbar', () => {
       initialized = false;
+      clipboardDropdownOpen = false;
     });
 
     // listen to mouse enter/exit events
@@ -415,6 +607,16 @@
   });
 </script>
 
+<svelte:window
+  onclick={(event) => {
+    if (!clipboardDropdownOpen || !(event.target instanceof Node)) return;
+    const inTrigger = clipboardDropdownRef?.contains(event.target);
+    const inDropdown = clipboardDropdownWrapper?.contains(event.target);
+    if (!inTrigger && !inDropdown) {
+      clipboardDropdownOpen = false;
+    }
+  }}
+/>
 <main class="bg-transparent p-1 select-none">
   {#if initialized && actions.length > 0}
     <div
@@ -423,7 +625,7 @@
       in:fly={{ y: -10, duration: 100 }}
     >
       <div
-        class="flex h-7.5 w-fit bg-base-200/95 {toolbarAppearance.current.blur ? 'backdrop-blur-xl' : 'backdrop-blur-sm'}"
+        class="flex h-7.5 w-fit overflow-hidden bg-base-200/95 {toolbarAppearance.current.blur ? 'backdrop-blur-xl' : 'backdrop-blur-sm'}"
         style={[
           toolbarColors.bg ? `background: ${toolbarColors.bg}f2` : '',
           toolbarColors.text ? `color: ${toolbarColors.text}` : ''
@@ -440,18 +642,50 @@
         {#each visibleActions as action (action.id)}
           {@const showIcon = action.rule.displayMode !== 'label'}
           {@const showLabel = action.rule.displayMode !== 'icon'}
-          <button
-            class="toolbar-custom-btn flex cursor-pointer items-center gap-1 px-1.5 transition-colors hover:bg-btn-hover hover:text-primary"
-            onclick={() => executeAction(action)}
-            title={action.label}
-          >
-            {#if showIcon && action.icon}
-              <Icon icon={action.icon} class="size-4 shrink-0" />
-            {/if}
-            {#if showLabel}
-              <span class="max-w-30 truncate text-xs font-normal opacity-75">{action.label}</span>
-            {/if}
-          </button>
+          {@const isClipboard = action.id === CLIPBOARD_MARK}
+          {#if isClipboard}
+            <div
+              class="toolbar-clipboard-group join rounded-field"
+              bind:this={clipboardDropdownRef}
+            >
+              <button
+                class="toolbar-custom-btn join-item flex cursor-pointer items-center gap-1 rounded-r-none border-r border-base-content/10 px-1.5 transition-colors hover:bg-btn-hover hover:text-primary"
+                onclick={() => pasteLastClipboard(action)}
+                title={action.label}
+              >
+                {#if showIcon && action.icon}
+                  <Icon icon={action.icon} class="size-4 shrink-0" />
+                {/if}
+                {#if showLabel}
+                  <span class="max-w-30 truncate text-xs font-normal opacity-75">{action.label}</span>
+                {/if}
+              </button>
+              <button
+                class="toolbar-custom-btn join-item flex h-7.5 cursor-pointer items-center justify-center rounded-l-none px-1 transition-colors hover:bg-btn-hover hover:text-primary"
+                onclick={(e) => {
+                  e.stopPropagation();
+                  toggleClipboardDropdown();
+                }}
+                title={m.clipboard_action()}
+                type="button"
+              >
+                <CaretDownIcon class="size-4 shrink-0" />
+              </button>
+            </div>
+          {:else}
+            <button
+              class="toolbar-custom-btn flex cursor-pointer items-center gap-1 px-1.5 transition-colors hover:bg-btn-hover hover:text-primary"
+              onclick={() => executeAction(action)}
+              title={action.label}
+            >
+              {#if showIcon && action.icon}
+                <Icon icon={action.icon} class="size-4 shrink-0" />
+              {/if}
+              {#if showLabel}
+                <span class="max-w-30 truncate text-xs font-normal opacity-75">{action.label}</span>
+              {/if}
+            </button>
+          {/if}
         {/each}
         {#if overflowActions.length > 0}
           <button
@@ -463,6 +697,68 @@
         {/if}
       </div>
     </div>
+    {#if clipboardDropdownOpen && clipboardDropdownPos}
+      {@const lastText = clipboardHistory.current[0] || ''}
+      {@const historyItems = clipboardHistory.current.slice(1, clipboardSize.current)}
+      {@const pinnedItems = clipboardPinned.current}
+      <div
+        use:portal
+        class="toolbar-clipboard-dropdown-wrapper"
+        style="position: fixed; left: {clipboardDropdownPos.left}px; top: {clipboardDropdownPos.top}px; z-index: 9999;"
+        bind:this={clipboardDropdownWrapper}
+      >
+        <ul
+          class="toolbar-clipboard-dropdown flex min-w-52 max-w-72 list-none flex-col gap-0.5 overflow-hidden rounded-lg border border-border border-solid bg-base-100 p-1.5"
+          role="menu"
+          bind:this={clipboardDropdownEl}
+        >
+          <li role="none">
+            <button
+              class="flex w-full items-center gap-2 px-2 py-1.5 text-left text-sm hover:bg-base-200"
+              role="menuitem"
+              onclick={() => { const a = actions.find((x) => x.id === CLIPBOARD_MARK); a && executeClipboardAction(a, lastText); }}
+            >
+              <ClipboardTextIcon class="size-4 shrink-0 opacity-70" />
+              <span class="truncate">
+                {lastText ? truncateClipboardText(lastText) : m.clipboard_last_copied()}
+              </span>
+            </button>
+          </li>
+          {#if historyItems.length > 0 || pinnedItems.length > 0}
+            <li class="my-0.5 border-t border-border" role="separator"></li>
+          {/if}
+          {#each historyItems as text, i (i)}
+            {#if text}
+              <li role="none">
+                <button
+                  class="flex w-full items-center gap-2 px-2 py-1.5 text-left text-sm hover:bg-base-200"
+                  role="menuitem"
+                  onclick={() => { const a = actions.find((x) => x.id === CLIPBOARD_MARK); a && executeClipboardAction(a, text); }}
+                >
+                  <ClipboardTextIcon class="size-4 shrink-0 opacity-50" />
+                  <span class="truncate">{truncateClipboardText(text)}</span>
+                </button>
+              </li>
+            {/if}
+          {/each}
+          {#if pinnedItems.length > 0}
+            <li class="my-0.5 border-t border-border" role="separator"></li>
+            {#each pinnedItems as item, i (item.id)}
+              <li role="none">
+                <button
+                  class="flex w-full items-center gap-2 px-2 py-1.5 text-left text-sm hover:bg-base-200"
+                  role="menuitem"
+                  onclick={() => { const a = actions.find((x) => x.id === CLIPBOARD_MARK); a && executeClipboardAction(a, item.text); }}
+                >
+                  <span class="flex size-4 shrink-0 items-center justify-center text-xs font-medium opacity-70">{i + 1}</span>
+                  <span class="truncate" title={item.text}>{truncateClipboardText(item.keyword || item.text)}</span>
+                </button>
+              </li>
+            {/each}
+          {/if}
+        </ul>
+      </div>
+    {/if}
   {/if}
 </main>
 
@@ -473,10 +769,30 @@
       background: transparent;
     }
   }
+  :global(.toolbar-custom-colors) {
+    contain: layout paint;
+    isolation: isolate;
+    border-radius: var(--radius-box, 0.5rem);
+  }
   :global(.toolbar-custom-colors.toolbar-has-custom-hover-bg .toolbar-custom-btn:hover) {
     background-color: var(--toolbar-hover-bg) !important;
   }
   :global(.toolbar-custom-colors.toolbar-has-custom-hover-text .toolbar-custom-btn:hover) {
     color: var(--toolbar-hover-text) !important;
+  }
+  .toolbar-clipboard-group {
+    position: relative;
+  }
+  .toolbar-clipboard-group .join-item:first-child {
+    border-top-left-radius: inherit;
+    border-bottom-left-radius: inherit;
+  }
+  .toolbar-clipboard-group .join-item:last-child {
+    border-top-right-radius: inherit;
+    border-bottom-right-radius: inherit;
+  }
+  :global(.toolbar-clipboard-dropdown) {
+    border-radius: 0.5rem;
+    box-shadow: none;
   }
 </style>

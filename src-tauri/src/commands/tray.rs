@@ -10,6 +10,7 @@ pub fn setup_tray(
     main_window_text: String,
     shortcuts_text: String,
     histories_text: String,
+    clipboard_text: String,
     settings_text: String,
     quit_text: String,
 ) -> Result<(), AppError> {
@@ -21,6 +22,7 @@ pub fn setup_tray(
             &PredefinedMenuItem::separator(&app)?,
             &MenuItem::with_id(&app, "shortcuts", shortcuts_text, true, None::<&str>)?,
             &MenuItem::with_id(&app, "histories", histories_text, true, None::<&str>)?,
+            &MenuItem::with_id(&app, "clipboard", clipboard_text, true, None::<&str>)?,
             &MenuItem::with_id(&app, "settings", settings_text, true, Some("CmdOrCtrl+,"))?,
             // about
             &PredefinedMenuItem::separator(&app)?,
@@ -56,6 +58,9 @@ pub fn setup_tray(
                 }
                 "histories" => {
                     crate::commands::navigate_to(app.clone(), "/histories".to_string());
+                }
+                "clipboard" => {
+                    crate::commands::navigate_to(app.clone(), "/settings/clipboard".to_string());
                 }
                 "settings" => {
                     crate::commands::navigate_to(app.clone(), "/settings".to_string());

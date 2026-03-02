@@ -285,6 +285,32 @@ export type Prompt = {
 } & ChatOptions;
 
 /**
+ * Pinned clipboard item type.
+ */
+export type ClipboardPinnedType = 'text' | 'password' | 'code';
+
+/**
+ * Code language for clipboard pinned items of type 'code'.
+ */
+export type ClipboardCodeLang = 'json' | 'javascript' | 'python' | 'html' | 'css' | 'markdown' | 'yaml';
+
+/**
+ * Pinned clipboard item.
+ */
+export type ClipboardPinnedItem = {
+  /** Item ID. */
+  id: string;
+  /** Keyword/label for display. */
+  keyword: string;
+  /** Type: text, password or code. */
+  type: ClipboardPinnedType;
+  /** Content/description (the actual value to paste). */
+  text: string;
+  /** Language for code type (json, javascript, etc). */
+  language?: ClipboardCodeLang;
+};
+
+/**
  * Web search action.
  */
 export type Searcher = {

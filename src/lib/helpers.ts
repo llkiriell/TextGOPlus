@@ -115,6 +115,19 @@ export function formatISO8601(str: string | null | undefined): string {
 }
 
 /**
+ * Truncate clipboard text for toolbar display.
+ * If text exceeds maxLen chars, show first 17 chars + "..." (total 20).
+ *
+ * @param text - text to truncate
+ * @param maxLen - maximum length (default 20)
+ * @returns truncated text
+ */
+export function truncateClipboardText(text: string, maxLen = 20): string {
+  if (!text || text.length <= maxLen) return text;
+  return text.slice(0, 17) + '...';
+}
+
+/**
  * Create tooltip using Tippy.js.
  *
  * @param target - target element
@@ -170,6 +183,7 @@ export async function setupTray() {
       mainWindowText: m.tray_main_window(),
       shortcutsText: m.tray_shortcuts(),
       historiesText: m.tray_histories(),
+      clipboardText: m.tray_clipboard(),
       settingsText: m.tray_settings(),
       quitText: m.tray_quit()
     });

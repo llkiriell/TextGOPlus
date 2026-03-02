@@ -1,5 +1,18 @@
+import { truncateClipboardText } from '$lib/clipboard';
 import { manager } from '$lib/shortcut';
-import type { CustomLLMProvider, Entry, Model, Prompt, Regexp, Script, Searcher, Shortcut, ToolbarAppearance, ToolbarCustomColors } from '$lib/types';
+import type {
+  ClipboardPinnedItem,
+  CustomLLMProvider,
+  Entry,
+  Model,
+  Prompt,
+  Regexp,
+  Script,
+  Searcher,
+  Shortcut,
+  ToolbarAppearance,
+  ToolbarCustomColors
+} from '$lib/types';
 import { decrypt, encrypt } from '$lib/utils';
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow, type Theme } from '@tauri-apps/api/window';
@@ -222,6 +235,32 @@ export const prompts = persisted<Prompt[]>('prompts', []);
 
 // searcher
 export const searchers = persisted<Searcher[]>('searchers', []);
+
+// clipboard history (last N copied texts)
+export const clipboardHistory = persisted<string[]>('clipboardHistory', []);
+
+// clipboard pinned items
+export const clipboardPinned = persisted<ClipboardPinnedItem[]>('clipboardPinned', [], {
+  transform: (items) =>
+    items.map((item) => {
+      if ('keyword' in item && 'type' in item) {
+        const typed = item as ClipboardPinnedItem;
+        if (typed.type === 'code' && !typed.language) {
+          return { ...typed, language: 'json' as const };
+        }
+        return typed;
+      }
+      return {
+        ...item,
+        keyword: truncateClipboardText((item as { text: string }).text) || 'Item',
+        type: 'text' as const,
+        text: (item as { text: string }).text
+      };
+    })
+});
+
+// clipboard history size (3, 5, 7, 10)
+export const clipboardSize = persisted<number>('clipboardSize', 5);
 
 // Node.js path
 export const nodePath = persisted<string>('nodePath', '');
