@@ -71,6 +71,7 @@
         value={locale}
         options={[
           { value: 'en', label: 'English' },
+          { value: 'es', label: 'Español' },
           { value: 'zh-CN', label: '简体中文' }
         ]}
         class="w-36 select-sm"
